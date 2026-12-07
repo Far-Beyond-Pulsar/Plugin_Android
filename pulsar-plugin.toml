@@ -1,0 +1,18 @@
+# The `pulsar.platform_android` plugin's descriptor. A project enables or disables it in its
+# Pulsar.toml (`[plugins]`); disabled, its targets are not checked and its
+# devices are not looked for. Its root crate carries this file
+# (`pulsar_plugins::installed!`).
+id = "pulsar.platform_android"
+name = "Android"
+description = "Android as a build target: SDK and NDK checks, build settings, connected devices and installing on them. The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License."
+enabled_by_default = true
+provides = [
+  { id = "pulsar.platform_android.api", kind = "api", members = ["platform_android_api"], version = 1 },
+]
+requires = []
+
+# The plugin's root crate (the package in this directory): the one place it
+# registers everything it contributes. Build tooling only: a game never links
+# it.
+root = "platform_android_plugin"
+editor_only = true

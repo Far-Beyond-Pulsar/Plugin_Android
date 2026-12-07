@@ -1,0 +1,28 @@
+[package]
+name = "platform_android_api"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+description = "The Android SDK and NDK, packaging an APK, adb devices and installing on them, for plugins that target Android devices."
+
+[dependencies]
+# The platform contract these implement.
+pulsar_platforms = { workspace = true }
+engine_fs = { workspace = true }
+# The names a bundle of content inside a package goes by.
+pulsar_content = { workspace = true }
+# The project settings the platforms built on this read.
+engine_state = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+smol = { workspace = true }
+toml = { workspace = true }
+tracing = { workspace = true }
+twox-hash = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

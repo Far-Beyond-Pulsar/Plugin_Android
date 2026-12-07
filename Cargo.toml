@@ -1,0 +1,30 @@
+[package]
+name = "platform_android_plugin"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+description = "The `pulsar.platform_android` plugin: Android as a build target."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# The plugin as a library of its own, loaded by the editor from plugins/editor:
+# cargo build -p platform_android_plugin --release --features dll
+dll = ["dep:plugin_editor_api", "plugin_editor_api/editor", "plugin_editor_api/shared-dylibs"]
+
+[dependencies]
+pulsar_plugins = { workspace = true }
+# The platform contract this implements.
+pulsar_platforms = { workspace = true }
+plugin_editor_api = { workspace = true, optional = true }
+platform_android_api = { workspace = true }
+# The project settings registration.
+pulsar_settings = { workspace = true }
+
+[dev-dependencies]
+smol = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#073042"/>
+  <!-- The Android robot is reproduced or modified from work created and shared by Google and used
+       according to terms described in the Creative Commons 3.0 Attribution License. -->
+  <path fill="#3DDC84" d="M9 45c0-12.7 10.3-23 23-23s23 10.3 23 23z"/>
+  <path stroke="#3DDC84" stroke-width="3" stroke-linecap="round" d="M20.5 27 15 17.5M43.5 27 49 17.5"/>
+  <circle cx="22.5" cy="36" r="2.8" fill="#073042"/>
+  <circle cx="41.5" cy="36" r="2.8" fill="#073042"/>
+</svg>
