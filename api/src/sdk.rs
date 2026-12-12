@@ -10,7 +10,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use pulsar_platforms::{BuildSettings, Requirement, TargetContext, TargetPlatform, rust_target};
+use pulsar_platforms::{BuildSettings, Requirement, TargetContext, TargetPlatform, std_target};
 
 /// The oldest Android version a game is built for (8.0: the audio library and
 /// Vulkan both need no less).
@@ -213,7 +213,7 @@ fn tool(bin: &Path, name: &str, windows_extension: &str) -> PathBuf {
 pub fn requirements(context: &TargetContext<'_>) -> Vec<Requirement> {
     let sdk = sdk();
     vec![
-        rust_target(context.platform, context.project_root),
+        std_target(context.platform, context.project_root),
         match &sdk {
             Some(sdk) => Requirement::met("Android SDK", sdk.display().to_string()),
             None => Requirement::missing("Android SDK", "not found", SDK_REMEDY),
