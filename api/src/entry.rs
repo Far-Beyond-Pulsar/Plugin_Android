@@ -31,7 +31,7 @@ fn android_main(app: pulsar_game::android::AndroidApp) {{
     let key = pulsar_game::standalone::ContentKey([
         {key}
     ]);
-    pulsar_game::android::run(app, key, engine_main::setup)
+    pulsar_game::android::run(app, key, game::setup)
 }}
 "#
     )
