@@ -84,7 +84,7 @@ pub async fn package(request: PackageRequest) -> Result<PathBuf, String> {
     }
     create(&request.output_dir)?;
 
-    tools.check_entry_point(&library).await?;
+    tools.check_entry_point(&library, platform).await?;
     let libraries = tools.libraries(&request, triple, &library).await?;
     let runtime = request.output_dir.join("runtime_libs");
     let abi_folder = runtime.join(abi);
@@ -279,7 +279,11 @@ impl Tools {
         ))
     }
 
-    async fn check_entry_point(&self, library: &Path) -> Result<(), String> {
+    async fn check_entry_point(
+        &self,
+        library: &Path,
+        platform: TargetPlatform,
+    ) -> Result<(), String> {
         let symbols = self.readelf("--dyn-syms", library).await?;
         if symbols
             .lines()
@@ -287,11 +291,7 @@ impl Tools {
         {
             return Ok(());
         }
-        Err(format!(
-            "{} has no android_main, so an app could not start it. If the project keeps its own \
-             platforms/android/pmain.rs, that has to define it",
-            library.display()
-        ))
+        Err(no_entry_point(library, platform))
     }
 
     /// Every library the game loads, followed from the game's own, apart from
@@ -389,6 +389,20 @@ impl Tools {
             missing.join(", ")
         ))
     }
+}
+
+/// What to say of a game library without `android_main`: the entry file the
+/// user may own is in the folder of the platform built for.
+fn no_entry_point(library: &Path, platform: TargetPlatform) -> String {
+    let folder = match platform {
+        TargetPlatform::MetaQuest => "quest",
+        _ => "android",
+    };
+    format!(
+        "{} has no android_main, so an app could not start it. If the project keeps its own \
+         platforms/{folder}/pmain.rs, that has to define it",
+        library.display()
+    )
 }
 
 /// `args` without the packages they name: `cargo-apk` takes the one it packages
@@ -782,6 +796,15 @@ mod tests {
     fn needed_libraries_are_read_from_the_dynamic_section() {
         let dynamic = "  0x01 (NEEDED)  Shared library: [libstd-1.so]\n  0x0e (SONAME)  Library soname: [libx.so]\n";
         assert_eq!(needed(dynamic), ["libstd-1.so"]);
+    }
+
+    #[test]
+    fn a_missing_entry_point_names_the_platforms_own_entry_file() {
+        let library = Path::new("libgame.so");
+        let quest = no_entry_point(library, TargetPlatform::MetaQuest);
+        assert!(quest.contains("platforms/quest/pmain.rs"), "{quest}");
+        let phone = no_entry_point(library, TargetPlatform::AndroidAarch64);
+        assert!(phone.contains("platforms/android/pmain.rs"), "{phone}");
     }
 
     #[test]
