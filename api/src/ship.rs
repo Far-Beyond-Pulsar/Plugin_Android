@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use engine_fs::virtual_fs;
 use pulsar_content::CONTENT_DIR_NAME;
-use pulsar_platforms::{LineLevel, RunningGame, ShipOutcome, Shipment, TargetPlatform, tool};
+use pulsar_platforms::{LineLevel, RunningGame, ShipOutcome, Shipment, tool};
 
 use crate::apk::PackageNotes;
 use crate::game::DeviceGame;
@@ -49,7 +49,7 @@ pub async fn ship(shipment: Shipment) -> Result<ShipOutcome, String> {
     let Some(launch) = shipment.launch.clone() else {
         return Ok(ShipOutcome::Installed);
     };
-    for warning in launch_warnings(shipment.platform, !launch.args.is_empty()) {
+    for warning in launch_warnings(!launch.args.is_empty(), notes.launch_warning.as_deref()) {
         launch.output.line(LineLevel::Warn, warning);
     }
     let activity = format!("{}/{ACTIVITY}", notes.package_id);
@@ -69,18 +69,14 @@ pub async fn ship(shipment: Shipment) -> Result<ShipOutcome, String> {
     )))
 }
 
-/// What to warn of when a game is started on a device of `platform`.
-fn launch_warnings(platform: TargetPlatform, has_args: bool) -> Vec<&'static str> {
+/// What to warn of when a packaged game is started: what the platform that
+/// packaged it noted, after what is true of every Android app.
+fn launch_warnings(has_args: bool, packaged: Option<&str>) -> Vec<&str> {
     let mut warnings = Vec::new();
     if has_args {
         warnings.push("The run step's arguments are not passed to an Android app");
     }
-    if platform == TargetPlatform::MetaQuest {
-        warnings.push(
-            "A Quest build is the flat Android app, shown as a 2D panel: it does not run in VR \
-             yet. Wear the headset so that it starts",
-        );
-    }
+    warnings.extend(packaged);
     warnings
 }
 
@@ -154,17 +150,14 @@ impl Adb {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pulsar_platforms::ConnectedDevice;
+    use pulsar_platforms::{ConnectedDevice, TargetPlatform};
 
     #[test]
-    fn a_headset_launch_says_the_game_is_not_in_vr() {
-        let quest = launch_warnings(TargetPlatform::MetaQuest, false);
-        assert!(quest.len() == 1 && quest[0].contains("not run in VR"));
-        assert!(launch_warnings(TargetPlatform::AndroidAarch64, false).is_empty());
-        assert_eq!(
-            launch_warnings(TargetPlatform::AndroidAarch64, true).len(),
-            1
-        );
+    fn a_launch_says_what_the_package_noted_after_androids_own() {
+        assert!(launch_warnings(false, None).is_empty());
+        assert_eq!(launch_warnings(false, Some("flat")), ["flat"]);
+        let both = launch_warnings(true, Some("flat"));
+        assert!(both.len() == 2 && both[1] == "flat");
     }
 
     #[test]
@@ -186,6 +179,7 @@ mod tests {
         let notes = PackageNotes {
             package_id: "a.b".into(),
             content: None,
+            launch_warning: None,
         };
         virtual_fs::write_file(
             &PackageNotes::path(&apk),
