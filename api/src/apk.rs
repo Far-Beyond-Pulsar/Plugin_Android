@@ -48,6 +48,23 @@ pub struct PackageNotes {
     pub package_id: String,
     /// A content folder to copy into the app's files on the device.
     pub content: Option<PathBuf>,
+    /// What to tell the user when the game is started from the editor.
+    #[serde(default)]
+    pub launch_warning: Option<String>,
+}
+
+/// What a platform built on Android adds to the package.
+#[derive(Debug, Default)]
+pub struct PackageExtras {
+    /// Native libraries the package carries besides those the game needs, such
+    /// as one it loads by name while it runs. What they need goes in with
+    /// them.
+    pub libraries: Vec<PathBuf>,
+    /// Change `[package.metadata.android]`, what `cargo-apk` is told, after
+    /// Android's own settings are in it.
+    pub manifest: Option<fn(&mut Table)>,
+    /// [`PackageNotes::launch_warning`].
+    pub launch_warning: Option<String>,
 }
 
 impl PackageNotes {
@@ -71,6 +88,14 @@ fn abi(platform: TargetPlatform) -> Option<&'static str> {
 
 /// Package `request`'s build. The error is what to show the user.
 pub async fn package(request: PackageRequest) -> Result<PathBuf, String> {
+    package_with(request, PackageExtras::default()).await
+}
+
+/// [`package`], with what the platform adds.
+pub async fn package_with(
+    request: PackageRequest,
+    extras: PackageExtras,
+) -> Result<PathBuf, String> {
     let settings = AndroidSettings::from_project();
     let platform = request.platform;
     let (Some(abi), Some(triple)) = (abi(platform), platform.triple()) else {
@@ -85,7 +110,9 @@ pub async fn package(request: PackageRequest) -> Result<PathBuf, String> {
     create(&request.output_dir)?;
 
     tools.check_entry_point(&library, platform).await?;
-    let libraries = tools.libraries(&request, triple, &library).await?;
+    let libraries = tools
+        .libraries(&request, triple, &library, &extras.libraries)
+        .await?;
     let runtime = request.output_dir.join("runtime_libs");
     let abi_folder = runtime.join(abi);
     create(&abi_folder)?;
@@ -114,6 +141,9 @@ pub async fn package(request: PackageRequest) -> Result<PathBuf, String> {
         &runtime,
         content.assets.as_deref(),
     );
+    if let Some(change) = extras.manifest {
+        change(metadata(&mut document));
+    }
     let own = user
         .get("resources")
         .and_then(Value::as_str)
@@ -201,6 +231,7 @@ pub async fn package(request: PackageRequest) -> Result<PathBuf, String> {
     let notes = PackageNotes {
         package_id,
         content: content.beside,
+        launch_warning: extras.launch_warning,
     };
     let notes = serde_json::to_vec_pretty(&notes).map_err(|error| error.to_string())?;
     let path = PackageNotes::path(&apk);
@@ -301,6 +332,7 @@ impl Tools {
         request: &PackageRequest,
         triple: &str,
         game: &Path,
+        extra: &[PathBuf],
     ) -> Result<Libraries, String> {
         let rust = tool::run_in(
             &request.project_root,
@@ -329,6 +361,10 @@ impl Tools {
             outside_the_build.push(found.clone());
             waiting.push(found);
         }
+        for library in extra {
+            outside_the_build.push(library.clone());
+            waiting.push(library.clone());
+        }
         while let Some(library) = waiting.pop() {
             let file = library
                 .file_name()
@@ -342,7 +378,17 @@ impl Tools {
                     continue;
                 }
                 let in_build = built.iter().map(|f| f.join(&needed)).find(|f| f.is_file());
-                let found = match in_build {
+                // The NDK's C++ runtime, which a library not built here may
+                // be linked against: beside the system's libraries, not among
+                // them.
+                let cxx = (needed == "libc++_shared.so" && in_build.is_none())
+                    .then(|| self.system.parent().map(|folder| folder.join(&needed)))
+                    .flatten()
+                    .filter(|path| path.is_file());
+                if let Some(cxx) = &cxx {
+                    outside_the_build.push(cxx.clone());
+                }
+                let found = match in_build.or(cxx) {
                     Some(found) => found,
                     None => {
                         let found = rust.join(&needed);
