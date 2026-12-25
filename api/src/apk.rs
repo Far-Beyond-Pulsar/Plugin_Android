@@ -26,7 +26,9 @@ use std::time::Duration;
 use pulsar_content::bundle::{BUNDLE_INDEX_FILE, BundleFile, BundleIndex};
 use pulsar_content::{CONTENT_DIR_NAME, TOC_FILE_NAME};
 use pulsar_platforms::entry::IMPLEMENTATION_LIBRARIES;
-use pulsar_platforms::{BuildProfile, PackageRequest, TargetContext, TargetPlatform, tool};
+use pulsar_platforms::{
+    BuildProfile, DeviceUse, PackageRequest, TargetContext, TargetPlatform, device_uses, tool,
+};
 use serde::{Deserialize, Serialize};
 use toml::{Table, Value};
 
@@ -140,6 +142,10 @@ pub async fn package_with(
         &name,
         &runtime,
         content.assets.as_deref(),
+    );
+    ask_for(
+        metadata(&mut document),
+        device_uses(&request.project_root).into_keys(),
     );
     if let Some(change) = extras.manifest {
         change(metadata(&mut document));
@@ -568,6 +574,42 @@ fn describe(
     });
 }
 
+/// Declare what the game `uses`. The game itself asks the player for it, when
+/// it needs it first.
+fn ask_for(android: &mut Table, uses: impl Iterator<Item = DeviceUse>) {
+    for used in uses {
+        let (permission, hardware) = match used {
+            DeviceUse::Microphone => (
+                "android.permission.RECORD_AUDIO",
+                "android.hardware.microphone",
+            ),
+        };
+        let permission = Table::from_iter([("name".to_owned(), permission.into())]);
+        // Without this a store hides the game from devices that have none.
+        let hardware = Table::from_iter([
+            ("name".to_owned(), hardware.into()),
+            ("required".to_owned(), false.into()),
+        ]);
+        add_named(android, "uses_permission", permission);
+        add_named(android, "uses_feature", hardware);
+    }
+}
+
+/// Add `item` to the list `key`, unless an entry with its `name` is there: the
+/// project's own wins.
+fn add_named(android: &mut Table, key: &str, item: Table) {
+    let list = android
+        .entry(key)
+        .or_insert_with(|| Value::Array(Vec::new()));
+    let Value::Array(list) = list else {
+        return;
+    };
+    let name = item.get("name");
+    if !list.iter().any(|held| held.get("name") == name) {
+        list.push(Value::Table(item));
+    }
+}
+
 /// Make `icon` the app's, in a resources folder at `resources` that also holds
 /// the project's `own`.
 fn give_icon(
@@ -905,6 +947,31 @@ mod tests {
         assert_eq!(android["application"]["label"].as_str(), Some("Mine"));
         assert_eq!(android["sdk"]["min_sdk_version"].as_integer(), Some(30));
         assert!(android.get("assets").is_none());
+    }
+
+    #[test]
+    fn a_microphone_is_declared_once_and_not_required() {
+        let mut android: Table = toml::from_str(
+            "[[uses_permission]]\nname = \"android.permission.INTERNET\"\n\
+             [[uses_feature]]\nname = \"android.hardware.microphone\"\nrequired = true\n",
+        )
+        .unwrap();
+        for _ in 0..2 {
+            ask_for(&mut android, [DeviceUse::Microphone].into_iter());
+        }
+        let permissions = android["uses_permission"].as_array().unwrap();
+        let names: Vec<_> = permissions.iter().map(|p| p["name"].as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                Some("android.permission.INTERNET"),
+                Some("android.permission.RECORD_AUDIO")
+            ]
+        );
+        // The project's own word stays.
+        let features = android["uses_feature"].as_array().unwrap();
+        assert_eq!(features.len(), 1);
+        assert_eq!(features[0]["required"].as_bool(), Some(true));
     }
 
     /// The editor's build, package and ship, on a real project:
