@@ -9,6 +9,8 @@ use pulsar_platforms::{PlatformFamily, PlatformSupport, TargetPlatform};
 pulsar_plugins::installed!("pulsar-plugin.toml", build);
 
 pub fn build(p: &mut pulsar_plugins::PluginBuilder) {
+    // Text registered in English, translated where shown (`locales/`).
+    platform_android_api::register_translations(p);
     p.add(pulsar_plugins::PluginIcon {
         origin: p.origin(),
         format: pulsar_plugins::IconFormat::Svg,
@@ -54,7 +56,10 @@ mod tests {
     #[test]
     #[ignore = "depends on this machine's SDK and what is plugged in"]
     fn this_machine() {
-        println!("{:#?}", smol::block_on(platform_android_api::devices::scan()));
+        println!(
+            "{:#?}",
+            smol::block_on(platform_android_api::devices::scan())
+        );
         let context = pulsar_platforms::TargetContext {
             platform: TargetPlatform::AndroidAarch64,
             project_root: std::path::Path::new("."),

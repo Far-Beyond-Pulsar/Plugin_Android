@@ -155,91 +155,86 @@ pub fn register(config: &'static ConfigManager) {
                     .collect(),
             ))
     };
-    let schema = NamespaceSchema::new("Android", "How the game is packaged as an Android app")
-        .setting(
-            CONTENT_LOCATION,
-            dropdown(
-                "Where the packed content goes. Inside the APK, the game unpacks it on its \
-                 first start (it then takes its space twice on the device). Beside it, \
-                 installing from the editor copies it to the device, and the APK alone does \
-                 not run",
-                "Content Location",
-                "Content",
-                &[
-                    ("Automatic", ContentLocation::Auto.value()),
-                    ("Inside the APK", ContentLocation::InPackage.value()),
-                    ("Beside the APK", ContentLocation::Beside.value()),
-                ],
-            ),
+    let schema = NamespaceSchema::new(
+        "Android",
+        "How the game is packaged as an Android app",
+    )
+    .setting(
+        CONTENT_LOCATION,
+        dropdown(
+            "Where the packed content goes. Inside the APK, the game unpacks it on its first start (it then takes its space twice on the device). Beside it, installing from the editor copies it to the device, and the APK alone does not run",
+            "Content Location",
+            "Content",
+            &[
+                ("Automatic", ContentLocation::Auto.value()),
+                ("Inside the APK", ContentLocation::InPackage.value()),
+                ("Beside the APK", ContentLocation::Beside.value()),
+            ],
+        ),
+    )
+    .setting(
+        PACKAGE_LIMIT_MB,
+        SchemaEntry::new(
+            "With an automatic location: the most content, in MiB, that goes inside the APK",
+            DEFAULT_LIMIT_MB,
         )
-        .setting(
-            PACKAGE_LIMIT_MB,
-            SchemaEntry::new(
-                "With an automatic location: the most content, in MiB, that goes inside the APK",
-                DEFAULT_LIMIT_MB,
-            )
-            .label("Largest Content Inside the APK (MiB)")
-            .page("Content")
-            .field_type(FieldType::NumberInput {
-                min: Some(0.0),
-                max: Some(LARGEST_PACKAGE_MB as f64),
-                step: Some(64.0),
-            })
-            .validator(Validator::int_range(0, LARGEST_PACKAGE_MB)),
+        .label("Largest Content Inside the APK (MiB)")
+        .page("Content")
+        .field_type(FieldType::NumberInput {
+            min: Some(0.0),
+            max: Some(LARGEST_PACKAGE_MB as f64),
+            step: Some(64.0),
+        })
+        .validator(Validator::int_range(0, LARGEST_PACKAGE_MB)),
+    )
+    .setting(
+        PACKAGE_ID,
+        text(
+            "The app's id on devices and stores. Empty: the one in [package.metadata.android], else one made from the game's name",
+            "Package Id",
+            "com.studio.game",
+        ),
+    )
+    .setting(
+        APP_LABEL,
+        text(
+            "The name shown under the app's icon. Empty: the game's name",
+            "App Name",
+            "My Game",
+        ),
+    )
+    .setting(
+        ORIENTATION,
+        dropdown(
+            "How the screen is turned while the game runs",
+            "Orientation",
+            "App",
+            &ORIENTATIONS,
+        ),
+    )
+    .setting(
+        ICON,
+        text(
+            "The app's icon, a square PNG (192 pixels or more) relative to the project. Empty: the one in [package.metadata.android], else Android's own",
+            "Icon",
+            "icons/app.png",
+        ),
+    )
+    .setting(
+        TARGET_SDK,
+        SchemaEntry::new(
+            "The Android API level the app targets; app stores ask for a recent one (35), whose SDK platform has to be installed. From Android 15, targeting 35 draws the game under the system bars. 0: the one in [package.metadata.android], else 30",
+            0_i64,
         )
-        .setting(
-            PACKAGE_ID,
-            text(
-                "The app's id on devices and stores. Empty: the one in \
-                 [package.metadata.android], else one made from the game's name",
-                "Package Id",
-                "com.studio.game",
-            ),
-        )
-        .setting(
-            APP_LABEL,
-            text(
-                "The name shown under the app's icon. Empty: the game's name",
-                "App Name",
-                "My Game",
-            ),
-        )
-        .setting(
-            ORIENTATION,
-            dropdown(
-                "How the screen is turned while the game runs",
-                "Orientation",
-                "App",
-                &ORIENTATIONS,
-            ),
-        )
-        .setting(
-            ICON,
-            text(
-                "The app's icon, a square PNG (192 pixels or more) relative to the project. \
-                 Empty: the one in [package.metadata.android], else Android's own",
-                "Icon",
-                "icons/app.png",
-            ),
-        )
-        .setting(
-            TARGET_SDK,
-            SchemaEntry::new(
-                "The Android API level the app targets; app stores ask for a recent one (35), \
-                 whose SDK platform has to be installed. From Android 15, targeting 35 draws \
-                 the game under the system bars. 0: the one in [package.metadata.android], \
-                 else 30",
-                0_i64,
-            )
-            .label("Target SDK")
-            .page("App")
-            .field_type(FieldType::NumberInput {
-                min: Some(0.0),
-                max: Some(NEWEST_SDK as f64),
-                step: Some(1.0),
-            })
-            .validator(Validator::int_range(0, NEWEST_SDK)),
-        );
+        .label("Target SDK")
+        .page("App")
+        .field_type(FieldType::NumberInput {
+            min: Some(0.0),
+            max: Some(NEWEST_SDK as f64),
+            step: Some(1.0),
+        })
+        .validator(Validator::int_range(0, NEWEST_SDK)),
+    );
     let _ = config.register(NAMESPACE, OWNER, schema);
 }
 
