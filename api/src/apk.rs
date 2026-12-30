@@ -43,6 +43,8 @@ const PACKAGE_TIMEOUT: Duration = Duration::from_secs(2 * 60 * 60);
 const DEBUG_PASSWORD: &str = "android";
 /// Where an app's icon goes among its resources.
 const ICON_RESOURCE: &str = "mipmap-xxxhdpi/ic_launcher.png";
+/// Where licence notices go among a package's assets.
+const NOTICES_DIR: &str = "licences";
 
 /// What installing a package needs besides the package, written next to it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,6 +64,9 @@ pub struct PackageExtras {
     /// as one it loads by name while it runs. What they need goes in with
     /// them.
     pub libraries: Vec<PathBuf>,
+    /// Licence notices the package carries in `assets/licences/`, each as its
+    /// file name and text.
+    pub notices: Vec<(String, String)>,
     /// Change `[package.metadata.android]`, what `cargo-apk` is told, after
     /// Android's own settings are in it.
     pub manifest: Option<fn(&mut Table)>,
@@ -134,7 +139,12 @@ pub async fn package_with(
     let user = metadata(&mut document).clone();
     let package_id = package_id(&settings, &user, &name);
 
-    let content = place_content(&request, &settings, &user)?;
+    let mut content = place_content(&request, &settings, &user)?;
+    if !extras.notices.is_empty() {
+        let assets = content.assets.as_deref();
+        let assets = add_notices(&request.output_dir, assets, &extras.notices)?;
+        content.assets = Some(assets);
+    }
     describe(
         metadata(&mut document),
         &settings,
@@ -220,6 +230,12 @@ pub async fn package_with(
         .iter()
         .map(|library| format!("lib/{abi}/{library}"))
         .collect();
+    expected.extend(
+        extras
+            .notices
+            .iter()
+            .map(|(name, _)| format!("assets/{NOTICES_DIR}/{name}")),
+    );
     if let Some(index) = &content.index {
         expected.push(format!("assets/{BUNDLE_INDEX_FILE}"));
         expected.extend(
@@ -230,7 +246,11 @@ pub async fn package_with(
         );
     }
     tools.check_contents(&apk, &expected).await?;
-    if let Some(assets) = &content.assets {
+    // With the content beside the package, this can be the project's own
+    // assets folder: only one that packaging made is removed.
+    if let Some(assets) = &content.assets
+        && assets.starts_with(&request.output_dir)
+    {
         remove(assets)?;
     }
 
@@ -745,6 +765,36 @@ fn place_content(
     })
 }
 
+/// Put `notices` in the assets folder under `output`, and give that folder. The
+/// project's own `assets` are linked into it first when it is not that folder:
+/// theirs is not written to.
+fn add_notices(
+    output: &Path,
+    assets: Option<&Path>,
+    notices: &[(String, String)],
+) -> Result<PathBuf, String> {
+    let made = output.join("assets");
+    if let Some(own) = assets.filter(|own| *own != made) {
+        let mut theirs = Vec::new();
+        list(own, own, &mut theirs)?;
+        for file in theirs {
+            link(&own.join(&file.path), &made.join(&file.path))?;
+        }
+    }
+    let folder = made.join(NOTICES_DIR);
+    create(&folder)?;
+    for (name, text) in notices {
+        let path = folder.join(name);
+        let failed = |error: std::io::Error| format!("{}: {error}", path.display());
+        // Not through a link to a project file, which this would write over.
+        if path.exists() {
+            std::fs::remove_file(&path).map_err(failed)?;
+        }
+        std::fs::write(&path, text).map_err(failed)?;
+    }
+    Ok(made)
+}
+
 /// A value that differs whenever the content does: the pak set's table of
 /// contents holds every entry's hash; loose files are told by size and time.
 fn content_id(content: &Path, files: &[BundleFile]) -> Result<String, String> {
@@ -879,6 +929,21 @@ fn tail(said: &str, lines: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notices_never_write_into_the_projects_assets() {
+        let folder = tempfile::tempdir().unwrap();
+        let own = folder.path().join("own");
+        std::fs::create_dir_all(own.join(NOTICES_DIR)).unwrap();
+        std::fs::write(own.join(NOTICES_DIR).join("loader.txt"), "theirs").unwrap();
+        let notices = [("loader.txt".to_owned(), "ours".to_owned())];
+
+        let made = add_notices(&folder.path().join("out"), Some(&own), &notices).unwrap();
+
+        let read = |root: &Path| std::fs::read_to_string(root.join(NOTICES_DIR).join("loader.txt"));
+        assert_eq!(read(&made).unwrap(), "ours");
+        assert_eq!(read(&own).unwrap(), "theirs");
+    }
 
     #[test]
     fn needed_libraries_are_read_from_the_dynamic_section() {
