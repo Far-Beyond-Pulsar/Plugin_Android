@@ -2,6 +2,8 @@
 name = "platform_android_plugin"
 version = "0.1.0"
 edition = "2024"
+authors = ["Far Beyond Pulsar"]
+repository = "https://github.com/Far-Beyond-Pulsar/Plugin_Android"
 license = "MPL-2.0"
 publish = false
 description = "The `pulsar.platform_android` plugin: Android as a build target."
